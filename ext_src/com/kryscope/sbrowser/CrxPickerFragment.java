@@ -1,12 +1,7 @@
 package com.kryscope.sbrowser;
 
 import android.app.Activity;
-import android.app.Fragment;
-import android.app.FragmentManager;
-import android.content.Context;
-import android.content.Intent;
 import android.net.Uri;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -28,64 +23,13 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
-/** Headless framework Fragment to pick and install local .crx or .zip extensions. */
-public final class CrxPickerFragment extends Fragment {
+/** Installs local .crx or .zip Chrome extensions via TerraceExtensionsLoader. */
+public final class CrxPickerFragment {
     private static final String TAG = "CrxPickerFragment";
-    private static final String FRAG_TAG = "kryscope_crx_picker";
-    private static final int REQ_PICK = 0x4352;
-    private boolean mLaunched;
 
-    public static void start(Activity activity) {
-        FragmentManager fm = activity.getFragmentManager();
-        Fragment old = fm.findFragmentByTag(FRAG_TAG);
-        if (old != null) {
-            fm.beginTransaction().remove(old).commitAllowingStateLoss();
-        }
-        CrxPickerFragment frag = new CrxPickerFragment();
-        fm.beginTransaction().add(frag, FRAG_TAG).commitAllowingStateLoss();
-    }
+    private CrxPickerFragment() {}
 
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setRetainInstance(true);
-        if (!mLaunched) {
-            mLaunched = true;
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
-            startActivityForResult(intent, REQ_PICK);
-        }
-    }
-
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        final Activity act = getActivity();
-        detachSelf();
-        if (act == null || requestCode != REQ_PICK || resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
-            return;
-        }
-        final Uri uri = data.getData();
-        Toast.makeText(act, "Đang xử lý gói tiện ích...", Toast.LENGTH_SHORT).show();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                installFromUri(act, uri);
-            }
-        }).start();
-    }
-
-    private void detachSelf() {
-        try {
-            FragmentManager fm = getFragmentManager();
-            if (fm != null) {
-                fm.beginTransaction().remove(this).commitAllowingStateLoss();
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static void installFromUri(final Activity act, Uri uri) {
+    static void installFromUri(final Activity act, Uri uri) {
         try {
             byte[] raw = readAll(act.getContentResolver().openInputStream(uri));
             if (raw.length < 16) {

@@ -2,10 +2,12 @@ package com.kryscope.sipatcher;
 
 import com.android.tools.smali.dexlib2.Opcode;
 import com.android.tools.smali.dexlib2.Opcodes;
+import com.android.tools.smali.dexlib2.base.BaseMethodParameter;
 import com.android.tools.smali.dexlib2.base.reference.BaseReference;
 import com.android.tools.smali.dexlib2.base.reference.BaseStringReference;
 import com.android.tools.smali.dexlib2.builder.BuilderInstruction;
 import com.android.tools.smali.dexlib2.builder.BuilderTryBlock;
+import com.android.tools.smali.dexlib2.builder.Label;
 import com.android.tools.smali.dexlib2.builder.MethodLocation;
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x;
@@ -13,6 +15,7 @@ import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21s;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21t;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction22c;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c;
@@ -81,6 +84,8 @@ public final class DexPatcher {
             "Lcom/sec/android/app/sbrowser/extensions/SixPreferencesManager;";
     private static final String PREFIX_SIX_PREF_INNER =
             "Lcom/sec/android/app/sbrowser/extensions/SixPreferencesManager$";
+    private static final String TYPE_EXT_ACTIVITY =
+            "Lcom/sec/android/app/sbrowser/extensions/ExtensionsActivity;";
     private static final String TYPE_LOAD_URL_PARAMS =
             "Lorg/chromium/content_public/browser/LoadUrlParams;";
     private static final String TYPE_EXT_HELPER =
@@ -140,6 +145,11 @@ public final class DexPatcher {
             patchedSites += processMethods(builder, c.getDirectMethods(), t, isTarget, methods);
             patchedSites += processMethods(builder, c.getVirtualMethods(), t, isTarget, methods);
 
+            if (t.equals(TYPE_EXT_ACTIVITY) && !hasMethod(methods, "onActivityResult", 3)) {
+                methods.add(buildExtensionsOnActivityResult(builder, c.getSuperclass()));
+                patchedSites++;
+            }
+
             builder.internClassDef(
                     c.getType(),
                     c.getAccessFlags(),
@@ -171,7 +181,82 @@ public final class DexPatcher {
                 || t.equals(TYPE_GLOBAL_CFG)
                 || t.equals(TYPE_SIX_PREF_MGR)
                 || t.startsWith(PREFIX_SIX_PREF_INNER)
+                || t.equals(TYPE_EXT_ACTIVITY)
                 || t.equals(TYPE_LOAD_URL_PARAMS);
+    }
+
+    private static boolean hasMethod(ArrayList<BuilderMethod> methods, String name, int paramCount) {
+        for (BuilderMethod m : methods) {
+            if (name.equals(m.getName()) && m.getParameters().size() == paramCount) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static BuilderMethod buildExtensionsOnActivityResult(DexBuilder builder, String superClass) {
+        Opcodes ops = builder.opcodes;
+        Reference mHandle = builder.internReference(new ImmutableMethodReference(
+                TYPE_EXT_HELPER,
+                "handleActivityResult",
+                Arrays.asList("Landroid/app/Activity;", "I", "I", "Landroid/content/Intent;"),
+                "Z"));
+        Reference mSuper = builder.internReference(new ImmutableMethodReference(
+                superClass,
+                "onActivityResult",
+                Arrays.asList("I", "I", "Landroid/content/Intent;"),
+                "V"));
+
+        Label doneLabel = new Label();
+        MutableMethodImplementation mi = new MutableMethodImplementation(5);
+        ArrayList locs = mi.instructionList;
+        MethodLocation sentinel = (MethodLocation) locs.remove(locs.size() - 1);
+
+        BuilderInstruction i0 = new BuilderInstruction35c(Opcode.INVOKE_STATIC, 4, 1, 2, 3, 4, 0, mHandle);
+        BuilderInstruction i1 = new BuilderInstruction11x(0, op(ops, "move-result"));
+        BuilderInstruction i2 = new BuilderInstruction21t(op(ops, "if-nez"), 0, doneLabel);
+        BuilderInstruction i3 = new BuilderInstruction35c(op(ops, "invoke-super"), 4, 1, 2, 3, 4, 0, mSuper);
+        BuilderInstruction i4 = new BuilderInstruction10x(op(ops, "return-void"));
+
+        java.util.List<BuilderInstruction> list = Arrays.asList(i0, i1, i2, i3, i4);
+        int addr = 0;
+        for (int i = 0; i < list.size(); i++) {
+            BuilderInstruction insn = list.get(i);
+            MethodLocation loc = new MethodLocation(null, addr, i);
+            loc.instruction = insn;
+            insn.location = loc;
+            if (i == 4) {
+                doneLabel.location = loc;
+                if (loc.labels.items == null) loc.labels.items = new ArrayList();
+                loc.labels.items.add(doneLabel);
+            }
+            locs.add(loc);
+            addr += insn.getCodeUnits();
+        }
+        sentinel.codeAddress = addr;
+        sentinel.index = list.size();
+        locs.add(sentinel);
+        mi.fixInstructions = true;
+
+        java.util.List<BaseMethodParameter> params = Arrays.asList(
+                simpleParam("I"), simpleParam("I"), simpleParam("Landroid/content/Intent;"));
+        return builder.internMethod(
+                TYPE_EXT_ACTIVITY,
+                "onActivityResult",
+                params,
+                "V",
+                4, // protected
+                ImmutableSet.copyOf(Collections.emptySet()),
+                Collections.emptySet(),
+                mi);
+    }
+
+    private static BaseMethodParameter simpleParam(final String type) {
+        return new BaseMethodParameter() {
+            @Override public java.util.Set<? extends com.android.tools.smali.dexlib2.iface.Annotation> getAnnotations() { return Collections.emptySet(); }
+            @Override public String getType() { return type; }
+            @Override public String getName() { return null; }
+        };
     }
 
     private static BuilderField internField(DexBuilder builder, Field f) {

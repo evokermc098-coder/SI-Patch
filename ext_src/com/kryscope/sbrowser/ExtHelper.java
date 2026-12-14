@@ -13,6 +13,7 @@ import android.widget.Toast;
 /** Entry points injected into Samsung Internet Add-ons UI. */
 public final class ExtHelper {
     public static final String CWS_URL = "https://chromewebstore.google.com/";
+    public static final int REQ_PICK_CRX = 0x4352;
 
     private ExtHelper() {}
 
@@ -33,12 +34,41 @@ public final class ExtHelper {
                     if (which == 0) {
                         openWebStore(activity);
                     } else if (which == 1) {
-                        CrxPickerFragment.start(activity);
+                        startCrxPicker(activity);
                     }
                 }
             })
             .setNegativeButton("Đóng", null)
             .show();
+    }
+
+    public static void startCrxPicker(Activity activity) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            activity.startActivityForResult(intent, REQ_PICK_CRX);
+        } catch (Throwable t) {
+            Toast.makeText(activity, "Không mở được trình chọn file: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    public static boolean handleActivityResult(final Activity activity, int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQ_PICK_CRX) {
+            return false;
+        }
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+            return true;
+        }
+        final Uri uri = data.getData();
+        Toast.makeText(activity, "Đang xử lý gói tiện ích...", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                CrxPickerFragment.installFromUri(activity, uri);
+            }
+        }).start();
+        return true;
     }
 
     public static void openWebStore(Activity activity) {
