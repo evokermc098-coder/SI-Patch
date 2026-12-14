@@ -19,6 +19,7 @@ import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -29,11 +30,15 @@ public final class CrxPickerFragment {
 
     private CrxPickerFragment() {}
 
+    private static String tr(String vi, String en) {
+        return "vi".equalsIgnoreCase(Locale.getDefault().getLanguage()) ? vi : en;
+    }
+
     static void installFromUri(final Activity act, Uri uri) {
         try {
             byte[] raw = readAll(act.getContentResolver().openInputStream(uri));
             if (raw.length < 16) {
-                throw new IllegalArgumentException("File quá nhỏ");
+                throw new IllegalArgumentException(tr("File quá nhỏ", "File is too small"));
             }
             final String extId;
             final byte[] crxBytes;
@@ -46,7 +51,7 @@ public final class CrxPickerFragment {
                 extId = packed.extId;
                 crxBytes = packed.bytes;
             } else {
-                throw new IllegalArgumentException("Chỉ hỗ trợ file .crx hoặc .zip chứa manifest.json");
+                throw new IllegalArgumentException(tr("Chỉ hỗ trợ file .crx hoặc .zip chứa manifest.json", "Only .crx or .zip with manifest.json is supported"));
             }
 
             final File outFile = new File(act.getCacheDir(), "manual_" + extId + ".crx");
@@ -61,12 +66,13 @@ public final class CrxPickerFragment {
                         boolean ok = TerraceExtensionsLoader.getInstance().launchInstallCrx(extId, outFile.getAbsolutePath());
                         Toast.makeText(
                             act,
-                            ok ? ("Đang cài tiện ích: " + extId) : "Terrace từ chối khởi chạy cài đặt",
+                            ok ? (tr("Đang cài tiện ích: ", "Installing extension: ") + extId)
+                               : tr("Terrace từ chối khởi chạy cài đặt", "Terrace refused to launch installer"),
                             Toast.LENGTH_LONG
                         ).show();
                     } catch (Throwable t) {
                         Log.e(TAG, "launchInstallCrx error", t);
-                        Toast.makeText(act, "Lỗi cài đặt: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(act, tr("Lỗi cài đặt: ", "Install error: ") + t.getMessage(), Toast.LENGTH_LONG).show();
                     }
                 }
             });
@@ -75,14 +81,14 @@ public final class CrxPickerFragment {
             new Handler(Looper.getMainLooper()).post(new Runnable() {
                 @Override
                 public void run() {
-                    Toast.makeText(act, "Lỗi đọc gói: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                    Toast.makeText(act, tr("Lỗi đọc gói: ", "Package read error: ") + t.getMessage(), Toast.LENGTH_LONG).show();
                 }
             });
         }
     }
 
     private static byte[] readAll(InputStream in) throws Exception {
-        if (in == null) throw new IllegalStateException("Không thể mở file");
+        if (in == null) throw new IllegalStateException(tr("Không thể mở file", "Cannot open file"));
         try {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
@@ -210,7 +216,7 @@ public final class CrxPickerFragment {
             }
             if (found) return bos.toByteArray();
         }
-        throw new IllegalArgumentException("File .zip không chứa manifest.json");
+        throw new IllegalArgumentException(tr("File .zip không chứa manifest.json", "ZIP file does not contain manifest.json"));
     }
 
     private static byte[] readZipEntry(ZipInputStream zin) throws Exception {

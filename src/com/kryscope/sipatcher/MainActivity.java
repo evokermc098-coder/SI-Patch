@@ -47,6 +47,10 @@ public class MainActivity extends Activity {
     private String lastPatchedTargetPkg = PKG_MAIN;
     private String lastPatchedInfo = "";
 
+    private static String tr(String vi, String en) {
+        return "vi".equalsIgnoreCase(Locale.getDefault().getLanguage()) ? vi : en;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -83,7 +87,9 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Vá Samsung Internet (SIX, Chrome Web Store, cài .crx/.zip như PC) & ký lại bằng khóa cố định.");
+        sub.setText(tr(
+                "Vá Samsung Internet (SIX, Chrome Web Store, cài .crx/.zip như PC) & ký lại bằng khóa cố định.",
+                "Patch Samsung Internet (SIX, Chrome Web Store, local .crx/.zip sideloading) & re-sign with a persistent key."));
         sub.setTextColor(0xFFA0AABB);
         sub.setTextSize(13f);
         sub.setPadding(0, (int) (4 * dp), 0, (int) (14 * dp));
@@ -96,13 +102,13 @@ public class MainActivity extends Activity {
         statusView.setBackground(makeBox(0xFF1B2028, 0xFF2D3542, (int) (10 * dp)));
         root.addView(statusView);
 
-        btnPatchInstalled = addButton(root, "1. Vá bản đang cài (sbrowser)", 0xFF2563EB, dp);
+        btnPatchInstalled = addButton(root, tr("1. Vá bản đang cài (sbrowser)", "1. Patch installed (sbrowser)"), 0xFF2563EB, dp);
         btnPatchInstalled.setOnClickListener(v -> startPatchInstalled(PKG_MAIN));
 
-        btnPatchBeta = addButton(root, "Vá bản Beta đang cài (sbrowser.beta)", 0xFF1D4ED8, dp);
+        btnPatchBeta = addButton(root, tr("Vá bản Beta đang cài (sbrowser.beta)", "Patch installed Beta (sbrowser.beta)"), 0xFF1D4ED8, dp);
         btnPatchBeta.setOnClickListener(v -> startPatchInstalled(PKG_BETA));
 
-        btnPickApk = addButton(root, "2. Chọn file .apk từ bộ nhớ (bản update mới)", 0xFF334155, dp);
+        btnPickApk = addButton(root, tr("2. Chọn file .apk từ bộ nhớ (bản update mới)", "2. Pick .apk from storage (new update)"), 0xFF334155, dp);
         btnPickApk.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -110,25 +116,25 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, REQ_PICK_APK);
         });
 
-        btnInstallPatched = addButton(root, "3. Cài đặt APK đã vá", 0xFF059669, dp);
+        btnInstallPatched = addButton(root, tr("3. Cài đặt APK đã vá", "3. Install patched APK"), 0xFF059669, dp);
         btnInstallPatched.setOnClickListener(v -> onInstallClicked());
 
-        btnUninstallMain = addButton(root, "Gỡ bản gốc (nếu khác chữ ký trước khi cài)", 0xFFB91C1C, dp);
+        btnUninstallMain = addButton(root, tr("Gỡ bản gốc (nếu khác chữ ký trước khi cài)", "Uninstall original (if signature differs)"), 0xFFB91C1C, dp);
         btnUninstallMain.setOnClickListener(v -> promptUninstall(lastPatchedTargetPkg));
 
-        btnOpenSbrowser = addButton(root, "Mở Samsung Internet", 0xFF475569, dp);
+        btnOpenSbrowser = addButton(root, tr("Mở Samsung Internet", "Open Samsung Internet"), 0xFF475569, dp);
         btnOpenSbrowser.setOnClickListener(v -> {
             Intent launch = getPackageManager().getLaunchIntentForPackage(lastPatchedTargetPkg);
             if (launch == null) launch = getPackageManager().getLaunchIntentForPackage(PKG_MAIN);
             if (launch != null) {
                 startActivity(launch);
             } else {
-                Toast.makeText(this, "Chưa cài Samsung Internet", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, tr("Chưa cài Samsung Internet", "Samsung Internet is not installed"), Toast.LENGTH_SHORT).show();
             }
         });
 
         TextView logHeader = new TextView(this);
-        logHeader.setText("Nhật ký xử lý:");
+        logHeader.setText(tr("Nhật ký xử lý:", "Processing log:"));
         logHeader.setTextColor(0xFFA0AABB);
         logHeader.setTextSize(12f);
         logHeader.setPadding(0, (int) (14 * dp), 0, (int) (6 * dp));
@@ -140,7 +146,7 @@ public class MainActivity extends Activity {
         logView.setTypeface(Typeface.MONOSPACE);
         logView.setPadding((int) (10 * dp), (int) (10 * dp), (int) (10 * dp), (int) (10 * dp));
         logView.setBackground(makeBox(0xFF0B0D11, 0xFF232933, (int) (8 * dp)));
-        logView.setText("Sẵn sàng.");
+        logView.setText(tr("Sẵn sàng.", "Ready."));
         root.addView(logView);
 
         setContentView(scroll);
@@ -170,7 +176,7 @@ public class MainActivity extends Activity {
     private void appendLog(final String msg) {
         runOnUiThread(() -> {
             String cur = logView.getText().toString();
-            logView.setText(cur.equals("Sẵn sàng.") ? msg : (cur + "\n" + msg));
+            logView.setText((cur.equals("Sẵn sàng.") || cur.equals("Ready.")) ? msg : (cur + "\n" + msg));
         });
     }
 
@@ -195,18 +201,22 @@ public class MainActivity extends Activity {
     private void refreshStatus() {
         StringBuilder sb = new StringBuilder();
         String myCertSha = getPatcherCertSha256();
-        sb.append("Khóa ký của Patcher: ").append(myCertSha != null ? myCertSha.substring(0, 16) + "..." : "(sẽ tạo khi vá)").append("\n\n");
+        sb.append(tr("Khóa ký của Patcher: ", "Patcher signing key: "))
+                .append(myCertSha != null ? myCertSha.substring(0, 16) + "..." : tr("(sẽ tạo khi vá)", "(created on patch)")).append("\n\n");
 
         PackageInfo mainPi = getPkgInfo(PKG_MAIN);
         btnPatchInstalled.setEnabled(!busy && mainPi != null);
         if (mainPi != null) {
             String sig = getPackageCertSha256(mainPi);
             boolean sameKey = myCertSha != null && myCertSha.equalsIgnoreCase(sig);
-            sb.append("• Bản chính (").append(PKG_MAIN).append(")\n");
+            sb.append(tr("• Bản chính (", "• Main (")).append(PKG_MAIN).append(")\n");
             sb.append("  Ver: ").append(mainPi.versionName).append(" (").append(getVerCode(mainPi)).append(")\n");
-            sb.append("  Chữ ký: ").append(sameKey ? "ĐÃ KÝ BẰNG PATCHER (update đè được)" : "Chữ ký gốc/khác (" + shortHex(sig) + ")").append("\n\n");
+            sb.append(tr("  Chữ ký: ", "  Signature: "))
+                    .append(sameKey
+                            ? tr("ĐÃ KÝ BẰNG PATCHER (update đè được)", "SIGNED BY PATCHER (in-place update ready)")
+                            : tr("Chữ ký gốc/khác (", "Original/other key (") + shortHex(sig) + ")").append("\n\n");
         } else {
-            sb.append("• Bản chính: Chưa cài\n\n");
+            sb.append(tr("• Bản chính: Chưa cài\n\n", "• Main: Not installed\n\n"));
         }
 
         PackageInfo betaPi = getPkgInfo(PKG_BETA);
@@ -214,17 +224,18 @@ public class MainActivity extends Activity {
         if (betaPi != null) {
             String sig = getPackageCertSha256(betaPi);
             boolean sameKey = myCertSha != null && myCertSha.equalsIgnoreCase(sig);
-            sb.append("• Bản Beta (").append(PKG_BETA).append(")\n");
-            sb.append("  Ver: ").append(betaPi.versionName).append(" | ").append(sameKey ? "Khóa Patcher" : shortHex(sig)).append("\n\n");
+            sb.append("• Beta (").append(PKG_BETA).append(")\n");
+            sb.append("  Ver: ").append(betaPi.versionName).append(" | ").append(sameKey ? tr("Khóa Patcher", "Patcher Key") : shortHex(sig)).append("\n\n");
         }
 
         PackageInfo wtPi = getPkgInfo(PKG_WEBTRANS);
-        sb.append("• Plugin dịch (six.webtrans): ").append(wtPi != null ? ("Đã cài v" + wtPi.versionName) : "CHƯA CÀI").append("\n");
+        sb.append(tr("• Plugin dịch (six.webtrans): ", "• Translator plugin (six.webtrans): "))
+                .append(wtPi != null ? (tr("Đã cài v", "Installed v") + wtPi.versionName) : tr("CHƯA CÀI", "NOT INSTALLED")).append("\n");
 
         File out = getPatchedApkFile();
         btnInstallPatched.setEnabled(!busy && out.exists());
         if (out.exists()) {
-            sb.append("\n• APK đã vá sẵn: ").append(out.length() / (1024 * 1024)).append(" MB");
+            sb.append(tr("\n• APK đã vá sẵn: ", "\n• Patched APK ready: ")).append(out.length() / (1024 * 1024)).append(" MB");
             if (!lastPatchedInfo.isEmpty()) sb.append(" (").append(lastPatchedInfo).append(")");
         }
         statusView.setText(sb.toString());
@@ -233,7 +244,7 @@ public class MainActivity extends Activity {
     private void startPatchInstalled(String pkg) {
         PackageInfo pi = getPkgInfo(pkg);
         if (pi == null || pi.applicationInfo == null) {
-            Toast.makeText(this, "Không tìm thấy " + pkg, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, tr("Không tìm thấy ", "Not found: ") + pkg, Toast.LENGTH_SHORT).show();
             return;
         }
         File srcApk = new File(pi.applicationInfo.publicSourceDir);
@@ -248,7 +259,7 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_PICK_APK && resultCode == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
             setBusy(true);
-            logView.setText("Đang sao chép file APK...");
+            logView.setText(tr("Đang sao chép file APK...", "Copying APK file..."));
             new Thread(() -> {
                 try {
                     File tmpIn = new File(getCacheDir(), "picked_input.apk");
@@ -265,7 +276,7 @@ public class MainActivity extends Activity {
                         appendLog("[INPUT] " + lastPatchedInfo);
                     } else {
                         lastPatchedTargetPkg = PKG_MAIN;
-                        lastPatchedInfo = "APK từ bộ nhớ";
+                        lastPatchedInfo = tr("APK từ bộ nhớ", "APK from storage");
                     }
                     runPatchSync(tmpIn, true);
                 } catch (Exception e) {
@@ -280,7 +291,7 @@ public class MainActivity extends Activity {
 
     private void runPatchAsync(File inputApk, boolean deleteInputAfter) {
         setBusy(true);
-        logView.setText("Bắt đầu vá: " + inputApk.getName());
+        logView.setText(tr("Bắt đầu vá: ", "Patching: ") + inputApk.getName());
         new Thread(() -> {
             try {
                 runPatchSync(inputApk, deleteInputAfter);
@@ -299,7 +310,7 @@ public class MainActivity extends Activity {
             byte[] helperDex = loadAssetBytes("ext_helper.dex");
             ApkPatcherEngine.patchAndSign(inputApk, out, getKeystoreFile(), helperDex, this::appendLog);
             long sec = (System.currentTimeMillis() - t0) / 1000;
-            appendLog("Hoàn tất trong " + sec + "s. Nhấn nút 3 để cài đặt.");
+            appendLog(tr("Hoàn tất trong ", "Done in ") + sec + tr("s. Nhấn nút 3 để cài đặt.", "s. Tap button 3 to install."));
         } catch (Exception e) {
             appendLog("[ERROR] " + e.getClass().getSimpleName() + ": " + e.getMessage());
         } finally {
@@ -320,19 +331,21 @@ public class MainActivity extends Activity {
     private void onInstallClicked() {
         File out = getPatchedApkFile();
         if (!out.exists()) {
-            Toast.makeText(this, "Chưa có APK đã vá", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, tr("Chưa có APK đã vá", "No patched APK yet"), Toast.LENGTH_SHORT).show();
             return;
         }
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(this)
-                    .setTitle("Cần quyền cài đặt ứng dụng")
-                    .setMessage("Hãy bật \"Cho phép từ nguồn này\" cho SI SIX Patcher rồi bấm Cài đặt lại.")
-                    .setPositiveButton("Mở Cài đặt", (d, w) -> {
+                    .setTitle(tr("Cần quyền cài đặt ứng dụng", "Install permission required"))
+                    .setMessage(tr(
+                            "Hãy bật \"Cho phép từ nguồn này\" cho SI SIX Patcher rồi bấm Cài đặt lại.",
+                            "Enable \"Allow from this source\" for SI SIX Patcher, then tap Install again."))
+                    .setPositiveButton(tr("Mở Cài đặt", "Open Settings"), (d, w) -> {
                         Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:" + getPackageName()));
                         startActivity(i);
                     })
-                    .setNegativeButton("Hủy", null)
+                    .setNegativeButton(tr("Hủy", "Cancel"), null)
                     .show();
             return;
         }
@@ -344,13 +357,17 @@ public class MainActivity extends Activity {
             String curSig = getPackageCertSha256(installed);
             if (curSig != null && !myCert.equalsIgnoreCase(curSig)) {
                 new AlertDialog.Builder(this)
-                        .setTitle("Khác chữ ký với bản đang cài")
-                        .setMessage("Bản " + lastPatchedTargetPkg + " đang cài dùng chữ ký gốc (" + shortHex(curSig)
+                        .setTitle(tr("Khác chữ ký với bản đang cài", "Signature mismatch"))
+                        .setMessage(tr(
+                                "Bản " + lastPatchedTargetPkg + " đang cài dùng chữ ký gốc (" + shortHex(curSig)
                                 + "). Android sẽ không cho cài đè trực tiếp.\n\n"
-                                + "Bạn cần gỡ bản đang cài trước (lưu ý: sẽ xóa dữ liệu tab/bookmark cục bộ nếu chưa đồng bộ), rồi bấm nút 3 để cài bản đã vá. Từ các lần update sau dùng chung khóa này sẽ cài đè giữ nguyên dữ liệu.")
-                        .setPositiveButton("Gỡ bản đang cài", (d, w) -> promptUninstall(lastPatchedTargetPkg))
-                        .setNeutralButton("Vẫn thử cài", (d, w) -> launchInstaller(out))
-                        .setNegativeButton("Đóng", null)
+                                + "Bạn cần gỡ bản đang cài trước (lưu ý: sẽ xóa dữ liệu tab/bookmark cục bộ nếu chưa đồng bộ), rồi bấm nút 3 để cài bản đã vá. Từ các lần update sau dùng chung khóa này sẽ cài đè giữ nguyên dữ liệu.",
+                                "Installed " + lastPatchedTargetPkg + " uses the original signature (" + shortHex(curSig)
+                                + "). Android will block an in-place overwrite.\n\n"
+                                + "Uninstall the existing app first (note: local unsynced tabs/bookmarks will be cleared), then tap button 3 to install the patched APK. Future updates signed with this key will install in-place."))
+                        .setPositiveButton(tr("Gỡ bản đang cài", "Uninstall existing"), (d, w) -> promptUninstall(lastPatchedTargetPkg))
+                        .setNeutralButton(tr("Vẫn thử cài", "Try anyway"), (d, w) -> launchInstaller(out))
+                        .setNegativeButton(tr("Đóng", "Close"), null)
                         .show();
                 return;
             }

@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
 import android.widget.Toast;
+import java.util.Locale;
 
 /** Entry points injected into Samsung Internet Add-ons UI. */
 public final class ExtHelper {
@@ -17,6 +18,10 @@ public final class ExtHelper {
 
     private ExtHelper() {}
 
+    private static String tr(String vi, String en) {
+        return "vi".equalsIgnoreCase(Locale.getDefault().getLanguage()) ? vi : en;
+    }
+
     public static void onMoreAddOnsClick(View view) {
         final Activity activity = findActivity(view != null ? view.getContext() : null);
         if (activity == null) {
@@ -24,10 +29,10 @@ public final class ExtHelper {
         }
         final CharSequence[] options = new CharSequence[] {
             "Chrome Web Store (PC)",
-            "Cài file .crx / .zip từ máy"
+            tr("Cài file .crx / .zip từ máy", "Install .crx / .zip from device")
         };
         new AlertDialog.Builder(activity)
-            .setTitle("Tiện ích mở rộng PC")
+            .setTitle(tr("Tiện ích mở rộng PC", "PC Extensions"))
             .setItems(options, new DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
@@ -38,7 +43,7 @@ public final class ExtHelper {
                     }
                 }
             })
-            .setNegativeButton("Đóng", null)
+            .setNegativeButton(tr("Đóng", "Close"), null)
             .show();
     }
 
@@ -49,7 +54,7 @@ public final class ExtHelper {
             intent.setType("*/*");
             activity.startActivityForResult(intent, REQ_PICK_CRX);
         } catch (Throwable t) {
-            Toast.makeText(activity, "Không mở được trình chọn file: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, tr("Không mở được trình chọn file: ", "Cannot open file picker: ") + t.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -61,7 +66,7 @@ public final class ExtHelper {
             return true;
         }
         final Uri uri = data.getData();
-        Toast.makeText(activity, "Đang xử lý gói tiện ích...", Toast.LENGTH_SHORT).show();
+        Toast.makeText(activity, tr("Đang xử lý gói tiện ích...", "Processing extension package..."), Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -79,7 +84,7 @@ public final class ExtHelper {
             intent.putExtra("com.android.browser.application_id", pkg);
             activity.startActivity(intent);
         } catch (Throwable t) {
-            Toast.makeText(activity, "Lỗi mở Web Store: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, tr("Lỗi mở Web Store: ", "Failed to open Web Store: ") + t.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
