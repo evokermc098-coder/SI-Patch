@@ -90,6 +90,8 @@ public final class DexPatcher {
             "Lorg/chromium/content_public/browser/LoadUrlParams;";
     private static final String TYPE_SIX_APP_DATA_COMMON =
             "Lcom/sec/android/app/sbrowser/common/extensions/SixAppDataCommon;";
+    private static final String TYPE_SIX_DETAILS_FRAG =
+            "Lcom/sec/android/app/sbrowser/extensions/SixDetailsFragment;";
     private static final String TYPE_EXT_HELPER =
             "Lcom/kryscope/sbrowser/ExtHelper;";
 
@@ -185,7 +187,8 @@ public final class DexPatcher {
                 || t.startsWith(PREFIX_SIX_PREF_INNER)
                 || t.equals(TYPE_EXT_ACTIVITY)
                 || t.equals(TYPE_LOAD_URL_PARAMS)
-                || t.equals(TYPE_SIX_APP_DATA_COMMON);
+                || t.equals(TYPE_SIX_APP_DATA_COMMON)
+                || t.equals(TYPE_SIX_DETAILS_FRAG);
     }
 
     private static boolean hasMethod(ArrayList<BuilderMethod> methods, String name, int paramCount) {
@@ -382,6 +385,16 @@ public final class DexPatcher {
             return new PatchOutcome(buildIsCrxOnlyExt(builder), 1);
         }
 
+        // 9. SixDetailsFragment.updateUninstallBtnIfNeeded()V -> allow Uninstall for all CRX-only (incl. 3rd_party)
+        if (clsType.equals(TYPE_SIX_DETAILS_FRAG) && name.equals("updateUninstallBtnIfNeeded") && ret.equals("V")
+                && m.getParameterTypes().isEmpty()) {
+            MutableMethodImplementation mi = internImpl(builder, new MutableMethodImplementation(origImpl));
+            int n = replaceMethodCall(builder, mi,
+                    TYPE_SIX_APP_DATA_COMMON + "->isFromWebStore()Z",
+                    TYPE_SIX_APP_DATA_COMMON, "isCrxOnlyExt", "Z");
+            return n > 0 ? new PatchOutcome(mi, n) : null;
+        }
+
         return null;
     }
 
@@ -414,6 +427,28 @@ public final class DexPatcher {
                 mi.replaceInstruction(i, constInsn);
                 mi.replaceInstruction(i + 1, new BuilderInstruction10x(Opcode.NOP));
                 patched++;
+            }
+        }
+        return patched;
+    }
+
+    private static int replaceMethodCall(
+            DexBuilder builder, MutableMethodImplementation mi,
+            String oldRefStr, String newDefClass, String newName, String newRet) {
+        Reference newRef = builder.internReference(new ImmutableMethodReference(
+                newDefClass, newName, Collections.emptyList(), newRet));
+        ArrayList locs = mi.instructionList;
+        int patched = 0;
+        for (int i = 0; i < locs.size(); i++) {
+            BuilderInstruction insn = ((MethodLocation) locs.get(i)).instruction;
+            if (insn instanceof BuilderInstruction35c) {
+                BuilderInstruction35c x = (BuilderInstruction35c) insn;
+                if (x.getReference().toString().equals(oldRefStr)) {
+                    mi.replaceInstruction(i, new BuilderInstruction35c(
+                            x.opcode, x.registerCount, x.registerC, x.registerD,
+                            x.registerE, x.registerF, x.registerG, newRef));
+                    patched++;
+                }
             }
         }
         return patched;
