@@ -1,0 +1,1 @@
+package android.os; import java.io.*; public class ParcelFileDescriptor { public static final int MODE_READ_ONLY = 0x10000000; public static ParcelFileDescriptor open(File f, int m) throws FileNotFoundException { return null; } }
