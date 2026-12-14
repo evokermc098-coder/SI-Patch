@@ -88,6 +88,8 @@ public final class DexPatcher {
             "Lcom/sec/android/app/sbrowser/extensions/ExtensionsActivity;";
     private static final String TYPE_LOAD_URL_PARAMS =
             "Lorg/chromium/content_public/browser/LoadUrlParams;";
+    private static final String TYPE_SIX_APP_DATA_COMMON =
+            "Lcom/sec/android/app/sbrowser/common/extensions/SixAppDataCommon;";
     private static final String TYPE_EXT_HELPER =
             "Lcom/kryscope/sbrowser/ExtHelper;";
 
@@ -182,7 +184,8 @@ public final class DexPatcher {
                 || t.equals(TYPE_SIX_PREF_MGR)
                 || t.startsWith(PREFIX_SIX_PREF_INNER)
                 || t.equals(TYPE_EXT_ACTIVITY)
-                || t.equals(TYPE_LOAD_URL_PARAMS);
+                || t.equals(TYPE_LOAD_URL_PARAMS)
+                || t.equals(TYPE_SIX_APP_DATA_COMMON);
     }
 
     private static boolean hasMethod(ArrayList<BuilderMethod> methods, String name, int paramCount) {
@@ -372,6 +375,13 @@ public final class DexPatcher {
             return new PatchOutcome(buildGetUaOverride(builder), 1);
         }
 
+        // 8. SixAppDataCommon.isCrxOnlyExt()Z -> include "3rd_party" so manual CRX/ZIP can be toggled
+        if (clsType.equals(TYPE_SIX_APP_DATA_COMMON) && name.equals("isCrxOnlyExt") && ret.equals("Z")
+                && m.getParameterTypes().isEmpty()) {
+            if (methodContainsString(origImpl, "3rd_party")) return null;
+            return new PatchOutcome(buildIsCrxOnlyExt(builder), 1);
+        }
+
         return null;
     }
 
@@ -509,6 +519,68 @@ public final class DexPatcher {
                 new BuilderInstruction11x(0, op(ops, "move-result")),
                 new BuilderInstruction11x(0, op(ops, "return"))
         ));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static MutableMethodImplementation buildIsCrxOnlyExt(DexBuilder builder) {
+        Opcodes ops = builder.opcodes;
+        Opcode opMoveResult = op(ops, "move-result");
+        Opcode opIfNez = op(ops, "if-nez");
+        Reference fInstallSource = builder.internReference(new ImmutableFieldReference(
+                TYPE_SIX_APP_DATA_COMMON, "mInstallSource", "Ljava/lang/String;"));
+        Reference mStrEquals = builder.internReference(new ImmutableMethodReference(
+                "Ljava/lang/String;", "equals", Collections.singletonList("Ljava/lang/Object;"), "Z"));
+        Reference mIsFromWebStore = builder.internReference(new ImmutableMethodReference(
+                TYPE_SIX_APP_DATA_COMMON, "isFromWebStore", Collections.emptyList(), "Z"));
+        Reference mIsDefaultExt = builder.internReference(new ImmutableMethodReference(
+                TYPE_SIX_APP_DATA_COMMON, "isDefaultExt", Collections.emptyList(), "Z"));
+
+        Opcode opInvokeVirtual = op(ops, "invoke-virtual");
+        Label retTrue = new Label();
+        java.util.List<BuilderInstruction> insns = Arrays.asList(
+                new BuilderInstruction21c(Opcode.CONST_STRING, 0, internStr(builder, "no_six_pkg")),
+                new BuilderInstruction22c(op(ops, "iget-object"), 1, 2, fInstallSource),
+                new BuilderInstruction35c(opInvokeVirtual, 2, 0, 1, 0, 0, 0, mStrEquals),
+                new BuilderInstruction11x(0, opMoveResult),
+                new BuilderInstruction21t(opIfNez, 0, retTrue),
+                new BuilderInstruction21c(Opcode.CONST_STRING, 0, internStr(builder, "3rd_party")),
+                new BuilderInstruction35c(opInvokeVirtual, 2, 0, 1, 0, 0, 0, mStrEquals),
+                new BuilderInstruction11x(0, opMoveResult),
+                new BuilderInstruction21t(opIfNez, 0, retTrue),
+                new BuilderInstruction35c(opInvokeVirtual, 1, 2, 0, 0, 0, 0, mIsFromWebStore),
+                new BuilderInstruction11x(0, opMoveResult),
+                new BuilderInstruction21t(opIfNez, 0, retTrue),
+                new BuilderInstruction35c(opInvokeVirtual, 1, 2, 0, 0, 0, 0, mIsDefaultExt),
+                new BuilderInstruction11x(0, opMoveResult),
+                new BuilderInstruction21t(opIfNez, 0, retTrue),
+                new BuilderInstruction11n(op(ops, "const/4"), 0, 0),
+                new BuilderInstruction11x(0, op(ops, "return")),
+                new BuilderInstruction11n(op(ops, "const/4"), 0, 1),
+                new BuilderInstruction11x(0, op(ops, "return"))
+        );
+
+        MutableMethodImplementation mi = new MutableMethodImplementation(3);
+        ArrayList locs = mi.instructionList;
+        MethodLocation sentinel = (MethodLocation) locs.remove(locs.size() - 1);
+        int addr = 0;
+        for (int i = 0; i < insns.size(); i++) {
+            BuilderInstruction insn = insns.get(i);
+            MethodLocation loc = new MethodLocation(null, addr, i);
+            loc.instruction = insn;
+            insn.location = loc;
+            if (i == 17) {
+                retTrue.location = loc;
+                if (loc.labels.items == null) loc.labels.items = new ArrayList();
+                loc.labels.items.add(retTrue);
+            }
+            locs.add(loc);
+            addr += insn.getCodeUnits();
+        }
+        sentinel.codeAddress = addr;
+        sentinel.index = insns.size();
+        locs.add(sentinel);
+        mi.fixInstructions = true;
+        return mi;
     }
 
     @SuppressWarnings("unchecked")

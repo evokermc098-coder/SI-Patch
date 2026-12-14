@@ -116,6 +116,7 @@ public final class CrxPickerFragment {
                     }
                 }
                 byte[] proof = findProtoBytes(crx, 12, 12 + hdrLen, 2);
+                if (proof == null) proof = findProtoBytes(crx, 12, 12 + hdrLen, 3);
                 if (proof != null) {
                     byte[] pk = findProtoBytes(proof, 0, proof.length, 1);
                     if (pk != null) return sha256ToCrxId(pk);
@@ -253,7 +254,7 @@ public final class CrxPickerFragment {
         byte[] proof = proofOut.toByteArray();
 
         ByteArrayOutputStream headerOut = new ByteArrayOutputStream();
-        writeProtoBytes(headerOut, 2, proof);
+        writeProtoBytes(headerOut, 3, proof); // 3 = sha256_with_ecdsa
         writeProtoBytes(headerOut, 10000, signedData);
         byte[] header = headerOut.toByteArray();
 
