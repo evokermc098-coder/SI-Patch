@@ -98,6 +98,8 @@ public final class DexPatcher {
             "Lorg/chromium/components/webauthn/WebauthnModeProvider;";
     private static final String TYPE_CREDMAN_SUPPORT_PROVIDER =
             "Lorg/chromium/components/webauthn/cred_man/CredManSupportProvider;";
+    private static final String TYPE_SASDK_BROWSER_UTIL =
+            "Lcom/osp/app/signin/sasdk/browser/BrowserUtil;";
     private static final String TYPE_EXT_HELPER =
             "Lcom/kryscope/sbrowser/ExtHelper;";
 
@@ -197,7 +199,8 @@ public final class DexPatcher {
                 || t.equals(TYPE_SIX_DETAILS_FRAG)
                 || t.equals(TYPE_SIX_PKG_UPDATER)
                 || t.equals(TYPE_WEBAUTHN_MODE_PROVIDER)
-                || t.equals(TYPE_CREDMAN_SUPPORT_PROVIDER);
+                || t.equals(TYPE_CREDMAN_SUPPORT_PROVIDER)
+                || t.equals(TYPE_SASDK_BROWSER_UTIL);
     }
 
     private static boolean hasMethod(ArrayList<BuilderMethod> methods, String name, int paramCount) {
@@ -434,6 +437,17 @@ public final class DexPatcher {
             return new PatchOutcome(buildReturnInt(builder.opcodes, 1, 1), 1);
         }
 
+        // 12. SaSDK BrowserUtil.createBrowser(...) -> route Samsung Account OAuth via Chrome Custom Tab if installed
+        if (clsType.equals(TYPE_SASDK_BROWSER_UTIL) && name.equals("createBrowser")
+                && m.getParameterTypes().size() == 3) {
+            MutableMethodImplementation mi = internImpl(builder, new MutableMethodImplementation(origImpl));
+            int n = replaceMethodCallWithArg(builder, mi,
+                    "Landroid/content/Context;->getPackageName()Ljava/lang/String;",
+                    TYPE_EXT_HELPER, "resolveSaSdkBrowser",
+                    Collections.singletonList("Landroid/content/Context;"), "Ljava/lang/String;");
+            return n > 0 ? new PatchOutcome(mi, n) : null;
+        }
+
         return null;
     }
 
@@ -474,8 +488,15 @@ public final class DexPatcher {
     private static int replaceMethodCall(
             DexBuilder builder, MutableMethodImplementation mi,
             String oldRefStr, String newDefClass, String newName, String newRet) {
+        return replaceMethodCallWithArg(builder, mi, oldRefStr, newDefClass, newName, Collections.emptyList(), newRet);
+    }
+
+    private static int replaceMethodCallWithArg(
+            DexBuilder builder, MutableMethodImplementation mi,
+            String oldRefStr, String newDefClass, String newName,
+            java.util.List<String> newParams, String newRet) {
         Reference newRef = builder.internReference(new ImmutableMethodReference(
-                newDefClass, newName, Collections.emptyList(), newRet));
+                newDefClass, newName, newParams, newRet));
         ArrayList locs = mi.instructionList;
         int patched = 0;
         for (int i = 0; i < locs.size(); i++) {
@@ -483,8 +504,9 @@ public final class DexPatcher {
             if (insn instanceof BuilderInstruction35c) {
                 BuilderInstruction35c x = (BuilderInstruction35c) insn;
                 if (x.getReference().toString().equals(oldRefStr)) {
+                    Opcode newOp = newParams.isEmpty() ? x.opcode : Opcode.INVOKE_STATIC;
                     mi.replaceInstruction(i, new BuilderInstruction35c(
-                            x.opcode, x.registerCount, x.registerC, x.registerD,
+                            newOp, x.registerCount, x.registerC, x.registerD,
                             x.registerE, x.registerF, x.registerG, newRef));
                     patched++;
                 }

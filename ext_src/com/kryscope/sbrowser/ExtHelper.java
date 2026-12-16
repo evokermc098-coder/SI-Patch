@@ -107,6 +107,32 @@ public final class ExtHelper {
     }
 
     /**
+     * Routes Samsung Account OAuth Custom Tab through an official Play-allowlisted browser
+     * (Chrome/Brave/Firefox/Edge) when installed so Passkey & Google Sign-In work seamlessly.
+     */
+    public static String resolveSaSdkBrowser(Context ctx) {
+        try {
+            if (ctx != null && ctx.getPackageManager() != null) {
+                String[] candidates = {
+                    "com.android.chrome",
+                    "com.brave.browser",
+                    "org.mozilla.firefox",
+                    "com.microsoft.emmx"
+                };
+                for (String pkg : candidates) {
+                    try {
+                        ApplicationInfo ai = ctx.getPackageManager().getApplicationInfo(pkg, 0);
+                        if (ai != null) {
+                            return pkg;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+        return ctx != null ? ctx.getPackageName() : "com.sec.android.app.sbrowser";
+    }
+
+    /**
      * Reads the .crx directly from the installed SIX package's APK assets/
      * so ColorOS/MIUI background ContentProvider restrictions cannot block installation.
      */
