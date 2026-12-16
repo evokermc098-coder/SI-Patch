@@ -6,10 +6,18 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.net.Uri;
+import android.util.Log;
 import android.view.View;
 import android.widget.Toast;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.Enumeration;
 import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** Entry points injected into Samsung Internet Add-ons UI. */
 public final class ExtHelper {
@@ -96,6 +104,85 @@ public final class ExtHelper {
             }
         }
         return opt;
+    }
+
+    /**
+     * Reads the .crx directly from the installed SIX package's APK assets/
+     * so ColorOS/MIUI background ContentProvider restrictions cannot block installation.
+     */
+    public static String copyCrxFromSixPackageDirect(String pkgName, Context ctx) {
+        if (ctx == null || pkgName == null || pkgName.isEmpty()) {
+            return null;
+        }
+        int dot = pkgName.lastIndexOf('.');
+        String lastSeg = (dot >= 0 && dot + 1 < pkgName.length()) ? pkgName.substring(dot + 1) : pkgName;
+        File outDir = new File(ctx.getFilesDir(), "ext_tmp/" + pkgName);
+        if (!outDir.exists() && !outDir.mkdirs()) {
+            Log.e("SixPkgUpdater", "Direct copy: mkdirs failed for " + outDir);
+            return null;
+        }
+        File outFile = new File(outDir, lastSeg + ".crx");
+
+        // 1. Try reading directly from installed APK sourceDir (bypasses ColorOS OplusAppStartupManager)
+        try {
+            ApplicationInfo ai = ctx.getPackageManager().getApplicationInfo(pkgName, 0);
+            if (ai != null && ai.sourceDir != null) {
+                try (ZipFile zf = new ZipFile(ai.sourceDir)) {
+                    ZipEntry entry = zf.getEntry("assets/" + lastSeg + ".crx");
+                    if (entry == null) entry = zf.getEntry("assets/dist.crx");
+                    if (entry == null) {
+                        Enumeration<? extends ZipEntry> en = zf.entries();
+                        while (en.hasMoreElements()) {
+                            ZipEntry e = en.nextElement();
+                            String n = e.getName();
+                            if (n.startsWith("assets/") && n.endsWith(".crx")) {
+                                entry = e;
+                                break;
+                            }
+                        }
+                    }
+                    if (entry != null) {
+                        try (InputStream in = zf.getInputStream(entry);
+                             FileOutputStream out = new FileOutputStream(outFile)) {
+                            byte[] buf = new byte[32768];
+                            int r;
+                            long total = 0;
+                            while ((r = in.read(buf)) > 0) {
+                                out.write(buf, 0, r);
+                                total += r;
+                            }
+                            if (total > 0) {
+                                Log.d("SixPkgUpdater", "Direct APK copy ok: " + entry.getName() + " (" + total + " B)");
+                                return outFile.getAbsolutePath();
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.w("SixPkgUpdater", "Direct APK copy fallback triggered: " + t.getMessage());
+        }
+
+        // 2. Fallback to original ContentProvider URI
+        try (InputStream in = ctx.getContentResolver().openInputStream(Uri.parse("content://" + pkgName + ".contentprovider"))) {
+            if (in != null) {
+                try (FileOutputStream out = new FileOutputStream(outFile)) {
+                    byte[] buf = new byte[32768];
+                    int r;
+                    long total = 0;
+                    while ((r = in.read(buf)) > 0) {
+                        out.write(buf, 0, r);
+                        total += r;
+                    }
+                    if (total > 0) {
+                        return outFile.getAbsolutePath();
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.e("SixPkgUpdater", "copyCrxFromSixPackageDirect failed: " + t.getMessage());
+        }
+        return null;
     }
 
     private static Activity findActivity(Context ctx) {

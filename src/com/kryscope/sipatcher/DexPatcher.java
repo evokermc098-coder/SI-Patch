@@ -92,6 +92,12 @@ public final class DexPatcher {
             "Lcom/sec/android/app/sbrowser/common/extensions/SixAppDataCommon;";
     private static final String TYPE_SIX_DETAILS_FRAG =
             "Lcom/sec/android/app/sbrowser/extensions/SixDetailsFragment;";
+    private static final String TYPE_SIX_PKG_UPDATER =
+            "Lcom/sec/android/app/sbrowser/extensions/SixPkgUpdater;";
+    private static final String TYPE_WEBAUTHN_MODE_PROVIDER =
+            "Lorg/chromium/components/webauthn/WebauthnModeProvider;";
+    private static final String TYPE_CREDMAN_SUPPORT_PROVIDER =
+            "Lorg/chromium/components/webauthn/cred_man/CredManSupportProvider;";
     private static final String TYPE_EXT_HELPER =
             "Lcom/kryscope/sbrowser/ExtHelper;";
 
@@ -188,7 +194,10 @@ public final class DexPatcher {
                 || t.equals(TYPE_EXT_ACTIVITY)
                 || t.equals(TYPE_LOAD_URL_PARAMS)
                 || t.equals(TYPE_SIX_APP_DATA_COMMON)
-                || t.equals(TYPE_SIX_DETAILS_FRAG);
+                || t.equals(TYPE_SIX_DETAILS_FRAG)
+                || t.equals(TYPE_SIX_PKG_UPDATER)
+                || t.equals(TYPE_WEBAUTHN_MODE_PROVIDER)
+                || t.equals(TYPE_CREDMAN_SUPPORT_PROVIDER);
     }
 
     private static boolean hasMethod(ArrayList<BuilderMethod> methods, String name, int paramCount) {
@@ -395,6 +404,36 @@ public final class DexPatcher {
             return n > 0 ? new PatchOutcome(mi, n) : null;
         }
 
+        // 9b. SixPkgUpdater.copyCrxFromSixPackage(String, Context)String -> direct APK assets/*.crx read
+        if (clsType.equals(TYPE_SIX_PKG_UPDATER) && name.equals("copyCrxFromSixPackage")
+                && ret.equals("Ljava/lang/String;") && m.getParameterTypes().size() == 2) {
+            if (methodCallsExtHelper(origImpl)) return null;
+            return new PatchOutcome(buildCopyCrxDirect(builder), 1);
+        }
+
+        // 10. WebauthnModeProvider -> force CHROME_3PP_ENABLED (4) so Passkey & Conditional Mediation work like Chrome
+        if (clsType.equals(TYPE_WEBAUTHN_MODE_PROVIDER)) {
+            if (name.equals("getGlobalWebauthnMode") && ret.equals("I") && m.getParameterTypes().isEmpty()) {
+                if (isAlreadyReturnInt(origImpl, 4)) return null;
+                return new PatchOutcome(buildReturnInt(builder.opcodes, 2, 4), 1);
+            }
+            if (name.equals("getWebauthnMode") && ret.equals("I") && m.getParameterTypes().size() == 1) {
+                if (isAlreadyReturnInt(origImpl, 4)) return null;
+                return new PatchOutcome(buildReturnInt(builder.opcodes, 3, 4), 1);
+            }
+            if (name.equals("isChrome") && ret.equals("Z") && m.getParameterTypes().size() == 1) {
+                if (isAlreadyReturnTrue(origImpl)) return null;
+                return new PatchOutcome(buildReturnTrue(builder.opcodes, 2), 1);
+            }
+        }
+
+        // 11. CredManSupportProvider.getCredManSupport()I -> force FULL_UNLESS_INAPPLICABLE (1) via Android CredentialManager
+        if (clsType.equals(TYPE_CREDMAN_SUPPORT_PROVIDER)
+                && name.equals("getCredManSupport") && ret.equals("I") && m.getParameterTypes().isEmpty()) {
+            if (isAlreadyReturnInt(origImpl, 1)) return null;
+            return new PatchOutcome(buildReturnInt(builder.opcodes, 1, 1), 1);
+        }
+
         return null;
     }
 
@@ -505,22 +544,45 @@ public final class DexPatcher {
     }
 
     private static boolean isAlreadyReturnTrue(MethodImplementation impl) {
+        return isAlreadyReturnInt(impl, 1);
+    }
+
+    private static boolean isAlreadyReturnInt(MethodImplementation impl, int expected) {
         int count = 0;
-        boolean firstIsConst1 = false;
+        boolean firstMatches = false;
         for (Object obj : impl.getInstructions()) {
             if (count == 0 && obj instanceof com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction) {
-                firstIsConst1 = ((com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction) obj).getNarrowLiteral() == 1;
+                firstMatches = ((com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction) obj).getNarrowLiteral() == expected;
             }
             count++;
             if (count > 2) return false;
         }
-        return count == 2 && firstIsConst1;
+        return count == 2 && firstMatches;
     }
 
     private static MutableMethodImplementation buildReturnTrue(Opcodes ops, int regCount) {
+        return buildReturnInt(ops, regCount, 1);
+    }
+
+    private static MutableMethodImplementation buildReturnInt(Opcodes ops, int regCount, int val) {
         return fromInstructions(regCount, Arrays.asList(
-                new BuilderInstruction11n(op(ops, "const/4"), 0, 1),
+                new BuilderInstruction11n(op(ops, "const/4"), 0, val),
                 new BuilderInstruction11x(0, op(ops, "return"))
+        ));
+    }
+
+    private static MutableMethodImplementation buildCopyCrxDirect(DexBuilder builder) {
+        Opcodes ops = builder.opcodes;
+        Reference mCopy = builder.internReference(new ImmutableMethodReference(
+                TYPE_EXT_HELPER,
+                "copyCrxFromSixPackageDirect",
+                Arrays.asList("Ljava/lang/String;", "Landroid/content/Context;"),
+                "Ljava/lang/String;"));
+        // Instance method: 3 regs (v0=scratch/ret, p0=v1=this, p1=v2=pkgName, p2=v3=ctx -> regCount=4)
+        return fromInstructions(4, Arrays.asList(
+                new BuilderInstruction35c(Opcode.INVOKE_STATIC, 2, 2, 3, 0, 0, 0, mCopy),
+                new BuilderInstruction11x(0, op(ops, "move-result-object")),
+                new BuilderInstruction11x(0, op(ops, "return-object"))
         ));
     }
 

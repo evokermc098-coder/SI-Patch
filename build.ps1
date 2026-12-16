@@ -50,7 +50,7 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATE
     for d in dexes:
         zout.write(d, os.path.basename(d), compress_type=zipfile.ZIP_DEFLATED)
 "
-Remove-Item -Force "$p\build\patcher_unsigned-aligned-debugSigned.apk", $outApk -ErrorAction SilentlyContinue
-java -jar $uber --apks "$p\build\patcher_unsigned.apk" --out "$p\build"
-Move-Item "$p\build\patcher_unsigned-aligned-debugSigned.apk" $outApk -Force
+Remove-Item -Force "$p\build\patcher_unsigned-aligned-debugSigned.apk", "$p\build\patcher_unsigned-aligned-signed.apk", $outApk -ErrorAction SilentlyContinue
+java -jar $uber --apks "$p\build\patcher_unsigned.apk" --out "$p\build" --ks "$p\uber_debug.keystore" --ksAlias androiddebugkey --ksPass android --ksKeyPass android
+Move-Item "$p\build\patcher_unsigned-aligned-signed.apk" $outApk -Force
 Write-Host "Built: $outApk"
