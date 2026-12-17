@@ -100,6 +100,8 @@ public final class DexPatcher {
             "Lorg/chromium/components/webauthn/cred_man/CredManSupportProvider;";
     private static final String TYPE_SASDK_BROWSER_UTIL =
             "Lcom/osp/app/signin/sasdk/browser/BrowserUtil;";
+    private static final String TYPE_SIX_CLIENT_SERVICE =
+            "Lcom/sec/terrace/browser/extensions/SixClientService;";
     private static final String TYPE_EXT_HELPER =
             "Lcom/kryscope/sbrowser/ExtHelper;";
 
@@ -200,7 +202,8 @@ public final class DexPatcher {
                 || t.equals(TYPE_SIX_PKG_UPDATER)
                 || t.equals(TYPE_WEBAUTHN_MODE_PROVIDER)
                 || t.equals(TYPE_CREDMAN_SUPPORT_PROVIDER)
-                || t.equals(TYPE_SASDK_BROWSER_UTIL);
+                || t.equals(TYPE_SASDK_BROWSER_UTIL)
+                || t.equals(TYPE_SIX_CLIENT_SERVICE);
     }
 
     private static boolean hasMethod(ArrayList<BuilderMethod> methods, String name, int paramCount) {
@@ -445,6 +448,22 @@ public final class DexPatcher {
                     "Landroid/content/Context;->getPackageName()Ljava/lang/String;",
                     TYPE_EXT_HELPER, "resolveSaSdkBrowser",
                     Collections.singletonList("Landroid/content/Context;"), "Ljava/lang/String;");
+            return n > 0 ? new PatchOutcome(mi, n) : null;
+        }
+
+        // 13. SixClientService.onStart(String, J)V -> ExtHelper.bindExClientService(...) with in-process fallback
+        if (clsType.equals(TYPE_SIX_CLIENT_SERVICE) && name.equals("onStart")
+                && m.getParameterTypes().size() == 2) {
+            MutableMethodImplementation mi = internImpl(builder, new MutableMethodImplementation(origImpl));
+            int n = replaceMethodCallWithArg(builder, mi,
+                    "Landroid/content/Context;->bindService(Landroid/content/Intent;Landroid/content/ServiceConnection;I)Z",
+                    TYPE_EXT_HELPER, "bindExClientService",
+                    Arrays.asList(
+                            "Landroid/content/Context;",
+                            "Landroid/content/Intent;",
+                            "Landroid/content/ServiceConnection;",
+                            "I"),
+                    "Z");
             return n > 0 ? new PatchOutcome(mi, n) : null;
         }
 

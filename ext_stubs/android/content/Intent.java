@@ -13,4 +13,5 @@ public class Intent {
     public Intent putExtra(String k, String v){return this;}
     public Intent addFlags(int f){return this;}
     public Uri getData(){return null;}
+    public ComponentName getComponent(){return null;}
 }
